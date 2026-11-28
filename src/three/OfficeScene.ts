@@ -12,7 +12,7 @@ import type {
 import { OfficeAnimationController } from './AnimationStateMachine';
 import { buildGlassOfficeBuilding, setMonitorText, type BuildingHandles } from './BuildingBuilder';
 import { AGENT_PALETTES, createCharacterRig, type ArticulatedCharacter } from './CharacterRig';
-import { buildOutdoorEnvironment } from './EnvironmentBuilder';
+import { buildOutdoorEnvironment, type OutdoorEnvironmentHandle } from './EnvironmentBuilder';
 import { buildServerCluster, type ServerClusterHandles } from './ServerCluster';
 
 export interface OfficeSceneCallbacks {
@@ -38,7 +38,7 @@ export class OfficeSceneController {
 
   private buildingHandles!: BuildingHandles;
   private serverCluster!: ServerClusterHandles;
-  private envHandle!: { dispose: () => void };
+  private envHandle!: OutdoorEnvironmentHandle;
   private animController!: OfficeAnimationController;
   private agentRigs!: Record<AgentId, ArticulatedCharacter>;
   private npcRigs!: {
@@ -152,11 +152,11 @@ export class OfficeSceneController {
   private initScene(): void {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x090d14);
-    this.scene.fog = new THREE.FogExp2(0x090d14, 0.0085);
+    this.scene.fog = new THREE.FogExp2(0x090d14, 0.0056);
 
     const w = Math.max(this.container.clientWidth, 320);
     const h = Math.max(this.container.clientHeight, 240);
-    this.camera = new THREE.PerspectiveCamera(45, w / h, 0.2, 260);
+    this.camera = new THREE.PerspectiveCamera(45, w / h, 0.2, 340);
     this.camera.position.copy(DEFAULT_CAMERA_POS);
 
     // Procedural Studio Environment Map (RoomEnvironment)
@@ -241,7 +241,7 @@ export class OfficeSceneController {
     this.controls.panSpeed = 1.0;
     this.controls.screenSpacePanning = true;
     this.controls.minDistance = 4;
-    this.controls.maxDistance = 68;
+    this.controls.maxDistance = 78;
     this.controls.minPolarAngle = 0.08;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
     this.controls.target.copy(DEFAULT_CAMERA_TARGET);
@@ -766,6 +766,7 @@ export class OfficeSceneController {
       this.animController.update(delta, elapsed, this.quality === 'LOW');
       this.buildingHandles.updateDynamicElements(elapsed, this.activePrinter);
       this.serverCluster.update(delta, elapsed, this.camera.position, this.quality === 'LOW');
+      this.envHandle.update?.(elapsed);
 
       if (this.selectedId) {
         const ring = this.agentRigs[this.selectedId].selectionRing;

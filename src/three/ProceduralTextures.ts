@@ -288,3 +288,99 @@ export function makeContactShadowTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+export type NpcFacadeVariant = 'corporate' | 'warm' | 'cyber' | 'slate';
+
+export function makeNpcBuildingFacadeTexture(
+  variant: NpcFacadeVariant,
+  maxAniso: number,
+): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture } {
+  const size = 512;
+  const mapCanvas = document.createElement('canvas');
+  mapCanvas.width = size;
+  mapCanvas.height = size;
+  const mctx = mapCanvas.getContext('2d')!;
+
+  const emCanvas = document.createElement('canvas');
+  emCanvas.width = size;
+  emCanvas.height = size;
+  const ectx = emCanvas.getContext('2d')!;
+
+  const wallBase =
+    variant === 'corporate'
+      ? '#171717'
+      : variant === 'warm'
+        ? '#1C1C1C'
+        : variant === 'cyber'
+          ? '#141414'
+          : '#1F1F1F';
+  const spandrelBase =
+    variant === 'warm' ? '#262626' : variant === 'slate' ? '#2B2B2B' : '#222222';
+
+  mctx.fillStyle = wallBase;
+  mctx.fillRect(0, 0, size, size);
+
+  // Pure black emissive map so NPC buildings emit zero light
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, size, size);
+
+  const cols = 12;
+  const rows = 16;
+  const cellW = size / cols;
+  const cellH = size / rows;
+
+  let seed =
+    variant === 'corporate' ? 17 : variant === 'warm' ? 53 : variant === 'cyber' ? 97 : 131;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  const windowShades = ['#262626', '#2D2D2D', '#353535', '#3D3D3D'];
+
+  for (let r = 0; r < rows; r++) {
+    // Structural floor spandrel band
+    mctx.fillStyle = spandrelBase;
+    mctx.fillRect(0, r * cellH, size, Math.max(3, cellH * 0.24));
+
+    const floorOccupancy = 0.35 + rand() * 0.45;
+    for (let c = 0; c < cols; c++) {
+      const wx = c * cellW + 4;
+      const wy = r * cellH + cellH * 0.28;
+      const ww = cellW - 8;
+      const wh = cellH * 0.64;
+
+      const roll = rand();
+      if (roll >= floorOccupancy) {
+        mctx.fillStyle = '#101010';
+        mctx.fillRect(wx, wy, ww, wh);
+        continue;
+      }
+
+      const shadeIndex = Math.min(windowShades.length - 1, Math.floor(rand() * windowShades.length));
+      mctx.fillStyle = windowShades[shadeIndex];
+      mctx.fillRect(wx, wy, ww, wh);
+
+      // Subtle unlit blind variation in neutral dark gray
+      if (rand() < 0.35) {
+        mctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        mctx.fillRect(wx, wy, ww, wh * 0.35);
+      }
+    }
+  }
+
+  const map = new THREE.CanvasTexture(mapCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = maxAniso;
+
+  const emissiveMap = new THREE.CanvasTexture(emCanvas);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.wrapS = THREE.RepeatWrapping;
+  emissiveMap.wrapT = THREE.RepeatWrapping;
+  emissiveMap.anisotropy = maxAniso;
+
+  return { map, emissiveMap };
+}
+
