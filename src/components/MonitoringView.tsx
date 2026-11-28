@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, CheckCircle2, Clock, FileText, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, FileText, X, XCircle } from 'lucide-react';
 import type {
   AgentProfile,
   CompanyStats,
@@ -15,6 +15,7 @@ interface MonitoringViewProps {
   onSelectTask: (taskId: string) => void;
   onOpenDocument: (taskId: string) => void;
   onCreateNewTask: () => void;
+  onClose: () => void;
 }
 
 const WORKFLOW_STAGES = [
@@ -32,6 +33,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   onSelectTask,
   onOpenDocument,
   onCreateNewTask,
+  onClose,
 }) => {
   const formatClock = (iso: string) => {
     try {
@@ -54,13 +56,24 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             Dashboard Monitoring Perusahaan
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={onCreateNewTask}
-          className="rounded-lg bg-[#A3E635] px-4 py-2 text-xs font-semibold text-[#090D14] hover:bg-[#bef264] cursor-pointer"
-        >
-          New Task
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onCreateNewTask}
+            className="rounded-lg bg-[#A3E635] px-4 py-2 text-xs font-semibold text-[#090D14] hover:bg-[#bef264] cursor-pointer"
+          >
+            New Task
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup halaman monitoring"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#182231] px-3.5 py-2 text-xs font-medium text-[#CBD5E1] hover:text-[#F8FAFC] hover:border-white/20 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+            Close
+          </button>
+        </div>
       </div>
 
       {/* 4 KPI Strip */}

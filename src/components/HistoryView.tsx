@@ -1,17 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Eye, Search } from 'lucide-react';
+import { AlertTriangle, Eye, Search, X } from 'lucide-react';
 import type { TaskRecord, TaskStatus } from '../types/company';
 
 interface HistoryViewProps {
   tasks: TaskRecord[];
   onOpenDetail: (taskId: string) => void;
   onCreateNewTask: () => void;
+  onClose: () => void;
 }
 
 export const HistoryView: React.FC<HistoryViewProps> = ({
   tasks,
   onOpenDetail,
   onCreateNewTask,
+  onClose,
 }) => {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'running' | 'completed' | 'failed'>(
@@ -68,13 +70,24 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             Riwayat Pekerjaan
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={onCreateNewTask}
-          className="rounded-lg bg-[#A3E635] px-4 py-2 text-xs font-semibold text-[#090D14] hover:bg-[#bef264] cursor-pointer"
-        >
-          New Task
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onCreateNewTask}
+            className="rounded-lg bg-[#A3E635] px-4 py-2 text-xs font-semibold text-[#090D14] hover:bg-[#bef264] cursor-pointer"
+          >
+            New Task
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup halaman riwayat"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#182231] px-3.5 py-2 text-xs font-medium text-[#CBD5E1] hover:text-[#F8FAFC] hover:border-white/20 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+            Close
+          </button>
+        </div>
       </div>
 
       {/* Honest Temporary Storage Warning */}

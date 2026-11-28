@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, FileText, X } from 'lucide-react';
 import { DocumentDetailView } from './components/DocumentDetailView';
 import { HistoryView } from './components/HistoryView';
 import { MonitoringView } from './components/MonitoringView';
@@ -22,8 +23,15 @@ import type {
   GraphicsQuality,
   TaskDetailPayload,
   TaskRecord,
+  TaskStatus,
   UserSession,
 } from './types/company';
+
+interface CompletionNotification {
+  taskId: string;
+  title: string;
+  outputFormat: string;
+}
 
 export default function App() {
   const [activePage, setActivePage] = useState<AppPage>('office');
@@ -50,6 +58,9 @@ export default function App() {
   selectedTaskIdRef.current = selectedDetail?.task.id ?? null;
 
   const steppedRunIdRef = useRef<number>(0);
+  const hasHydratedTasksRef = useRef<boolean>(false);
+  const knownTaskStatusesRef = useRef<Map<string, TaskStatus> | null>(null);
+  const [completionNotices, setCompletionNotices] = useState<CompletionNotification[]>([]);
 
   const refreshAll = useCallback(async () => {
     try {
@@ -58,6 +69,10 @@ export default function App() {
       setGeminiConfigured(statusRes.geminiConfigured);
       if (statusRes.executionMode) setExecutionMode(statusRes.executionMode);
       if (statusRes.persistenceMode) setPersistenceMode(statusRes.persistenceMode);
+      if (!hasHydratedTasksRef.current) {
+        hasHydratedTasksRef.current = true;
+        knownTaskStatusesRef.current = new Map(tasksRes.tasks.map((t) => [t.id, t.status]));
+      }
       setTasks(tasksRes.tasks);
       setStats(tasksRes.stats);
 
@@ -211,6 +226,11 @@ export default function App() {
   const handleTaskCreated = (detail: TaskDetailPayload & { executionMode?: 'queue' | 'stepped' }) => {
     const mode = detail.executionMode ?? executionMode;
     if (detail.executionMode) setExecutionMode(detail.executionMode);
+    if (!hasHydratedTasksRef.current || knownTaskStatusesRef.current === null) {
+      knownTaskStatusesRef.current = new Map();
+    }
+    knownTaskStatusesRef.current.set(detail.task.id, detail.task.status);
+    hasHydratedTasksRef.current = true;
     setSelectedDetail(detail);
     setTasks((prev) => [detail.task, ...prev]);
     setActivePage('office');
@@ -220,8 +240,43 @@ export default function App() {
     }
   };
 
+  // Notify client whenever a task finishes (transitions to 'completed')
+  useEffect(() => {
+    if (!session || !hasHydratedTasksRef.current || knownTaskStatusesRef.current === null) return;
+
+    const prevMap = knownTaskStatusesRef.current;
+    const newlyCompleted: CompletionNotification[] = [];
+
+    for (const t of tasks) {
+      const prevStatus = prevMap.get(t.id);
+      if (t.status === 'completed' && prevStatus !== 'completed') {
+        newlyCompleted.push({
+          taskId: t.id,
+          title: t.title,
+          outputFormat: t.output_format,
+        });
+      }
+      prevMap.set(t.id, t.status);
+    }
+
+    if (newlyCompleted.length > 0) {
+      setCompletionNotices((prev) => {
+        const existingIds = new Set(prev.map((n) => n.taskId));
+        const additions = newlyCompleted.filter((n) => !existingIds.has(n.taskId));
+        return [...additions, ...prev].slice(0, 4);
+      });
+    }
+  }, [tasks, session]);
+
+  const dismissNotice = (taskId: string) => {
+    setCompletionNotices((prev) => prev.filter((n) => n.taskId !== taskId));
+  };
+
   const handleNewGuestWorkspace = async () => {
     const next = await createGuestSession();
+    hasHydratedTasksRef.current = false;
+    knownTaskStatusesRef.current = null;
+    setCompletionNotices([]);
     setSelectedDetail(null);
     setTasks([]);
     setSession(next);
@@ -279,6 +334,7 @@ export default function App() {
             onSelectTask={(id) => void handleOpenTaskDetail(id, 'monitoring')}
             onOpenDocument={(id) => void handleOpenTaskDetail(id, 'detail')}
             onCreateNewTask={() => setActivePage('new_task')}
+            onClose={() => setActivePage('office')}
           />
         )}
 
@@ -287,6 +343,7 @@ export default function App() {
             tasks={tasks}
             onOpenDetail={(id) => void handleOpenTaskDetail(id, 'detail')}
             onCreateNewTask={() => setActivePage('new_task')}
+            onClose={() => setActivePage('office')}
           />
         )}
 
@@ -311,6 +368,67 @@ export default function App() {
           />
         )}
       </main>
+
+      {/* Client Task Completion Toast Notifications */}
+      {completionNotices.length > 0 && (
+        <div
+          aria-live="polite"
+          className="pointer-events-none fixed top-16 right-5 z-50 flex w-full max-w-sm flex-col gap-2.5 px-4 sm:px-0"
+        >
+          {completionNotices.map((notice) => (
+            <div
+              key={notice.taskId}
+              role="status"
+              className="pointer-events-auto rounded-xl border border-[#A3E635]/40 bg-[#111827]/95 p-4 shadow-2xl backdrop-blur-md"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <CheckCircle2 className="w-5 h-5 text-[#A3E635] shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#A3E635]">
+                      Tugas Client Selesai ({notice.outputFormat})
+                    </p>
+                    <p className="mt-0.5 truncate text-sm font-medium text-[#F8FAFC]">
+                      {notice.title}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] text-[#94A3B8]">
+                      {notice.taskId}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => dismissNotice(notice.taskId)}
+                  aria-label="Tutup notifikasi"
+                  className="rounded-md p-1 text-[#94A3B8] hover:bg-white/10 hover:text-[#F8FAFC] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="mt-3 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => dismissNotice(notice.taskId)}
+                  className="rounded-lg border border-white/10 bg-[#182231] px-3 py-1.5 text-xs text-[#CBD5E1] hover:text-[#F8FAFC] cursor-pointer"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismissNotice(notice.taskId);
+                    void handleOpenTaskDetail(notice.taskId, 'detail');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#A3E635] px-3 py-1.5 text-xs font-semibold text-[#090D14] hover:bg-[#bef264] cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  Lihat &amp; Unduh
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
