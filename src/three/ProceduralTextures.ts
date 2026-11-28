@@ -93,39 +93,83 @@ export function makeSignageTexture(
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#0B1018';
-  ctx.fillRect(0, 0, 1024, 256);
-
-  // Lime border bar
-  ctx.strokeStyle = '#A3E635';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(12, 12, 1000, 232);
-
-  // Subtle corner cyan accents
-  ctx.fillStyle = '#22D3EE';
-  ctx.fillRect(12, 12, 48, 8);
-  ctx.fillRect(964, 236, 48, 8);
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  // Main brand text
-  ctx.shadowColor = 'rgba(163, 230, 53, 0.55)';
-  ctx.shadowBlur = 18;
-  ctx.fillStyle = '#F8FAFC';
-  ctx.font = 'bold 88px Outfit, sans-serif';
-  ctx.fillText(title, 512, 102);
-
-  // Subtitle text
-  ctx.shadowColor = 'rgba(34, 211, 238, 0.4)';
-  ctx.shadowBlur = 10;
-  ctx.fillStyle = '#A3E635';
-  ctx.font = '600 32px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(subtitle, 512, 184);
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAniso;
+
+  const drawSign = (logoImg?: HTMLImageElement) => {
+    ctx.clearRect(0, 0, 1024, 256);
+    ctx.fillStyle = '#0B1018';
+    ctx.fillRect(0, 0, 1024, 256);
+
+    // Lime border bar
+    ctx.strokeStyle = '#A3E635';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(12, 12, 1000, 232);
+
+    // Subtle corner cyan accents
+    ctx.fillStyle = '#22D3EE';
+    ctx.fillRect(12, 12, 48, 8);
+    ctx.fillRect(964, 236, 48, 8);
+
+    // Logo frame on the left beside "AZRIEL STARTUP"
+    const logoX = 52;
+    const logoY = 42;
+    const logoSize = 172;
+    const radius = 34;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(logoX, logoY, logoSize, logoSize, radius);
+    ctx.clip();
+    ctx.fillStyle = '#11161F';
+    ctx.fillRect(logoX, logoY, logoSize, logoSize);
+    if (logoImg) {
+      ctx.drawImage(logoImg, logoX, logoY, logoSize, logoSize);
+    }
+    ctx.restore();
+
+    // Subtle glowing border around the logo badge
+    ctx.save();
+    ctx.strokeStyle = 'rgba(163, 230, 53, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(logoX, logoY, logoSize, logoSize, radius);
+    ctx.stroke();
+    ctx.restore();
+
+    // Brand text aligned neatly to the right of the logo
+    const textCenterX = 602;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(163, 230, 53, 0.55)';
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = 'bold 78px Outfit, sans-serif';
+    ctx.fillText(title, textCenterX, 104);
+    ctx.restore();
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(34, 211, 238, 0.4)';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#A3E635';
+    ctx.font = '600 30px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(subtitle, textCenterX, 182);
+    ctx.restore();
+  };
+
+  drawSign();
+
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    drawSign(img);
+    tex.needsUpdate = true;
+  };
+  img.src = '/assets/aistudio/Premium_Floral_A_App_Icon_f70dbcee.png';
+
   return tex;
 }
 

@@ -20,9 +20,14 @@ export const TopBar: React.FC<TopBarProps> = ({ activePage, onNavigate }) => {
       <button
         type="button"
         onClick={() => onNavigate('office')}
-        className="font-display text-lg font-bold tracking-tight text-[#F8FAFC] whitespace-nowrap shrink-0 cursor-pointer hover:text-[#A3E635] transition-colors"
+        className="flex items-center gap-3 font-display text-lg font-bold tracking-tight text-[#F8FAFC] whitespace-nowrap shrink-0 cursor-pointer hover:text-[#A3E635] transition-colors"
       >
-        AZRIEL STARTUP
+        <img
+          src="/assets/aistudio/Premium_Floral_A_App_Icon_f70dbcee.png"
+          alt="AZRIEL STARTUP Logo"
+          className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/15 shrink-0"
+        />
+        <span>AZRIEL STARTUP</span>
       </button>
 
       <nav className="flex items-center gap-6 overflow-x-auto">
