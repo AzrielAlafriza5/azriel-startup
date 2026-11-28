@@ -152,11 +152,11 @@ export class OfficeSceneController {
   private initScene(): void {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x090d14);
-    this.scene.fog = new THREE.FogExp2(0x090d14, 0.0056);
+    this.scene.fog = new THREE.FogExp2(0x090d14, 0.0042);
 
     const w = Math.max(this.container.clientWidth, 320);
     const h = Math.max(this.container.clientHeight, 240);
-    this.camera = new THREE.PerspectiveCamera(45, w / h, 0.2, 340);
+    this.camera = new THREE.PerspectiveCamera(45, w / h, 0.2, 420);
     this.camera.position.copy(DEFAULT_CAMERA_POS);
 
     // Procedural Studio Environment Map (RoomEnvironment)
@@ -241,7 +241,7 @@ export class OfficeSceneController {
     this.controls.panSpeed = 1.0;
     this.controls.screenSpacePanning = true;
     this.controls.minDistance = 4;
-    this.controls.maxDistance = 78;
+    this.controls.maxDistance = 68;
     this.controls.minPolarAngle = 0.08;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
     this.controls.target.copy(DEFAULT_CAMERA_TARGET);

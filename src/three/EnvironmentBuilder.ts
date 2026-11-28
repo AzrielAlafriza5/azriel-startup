@@ -61,7 +61,7 @@ export function buildOutdoorEnvironment(
   };
 
   // Extended ground terrain so the world never floats in a cut-off box
-  const groundGeo = track(new THREE.PlaneGeometry(320, 320));
+  const groundGeo = track(new THREE.PlaneGeometry(460, 460));
   const groundMat = track(
     new THREE.MeshStandardMaterial({
       color: 0x090e17,
@@ -99,19 +99,19 @@ export function buildOutdoorEnvironment(
     }),
   );
 
-  const frontRoadGeo = track(new THREE.BoxGeometry(190, 0.06, 7.5));
+  const frontRoadGeo = track(new THREE.BoxGeometry(250, 0.06, 7.5));
   const frontRoad = new THREE.Mesh(frontRoadGeo, roadMat);
   frontRoad.position.set(0, 0.01, 21.5);
   frontRoad.receiveShadow = true;
   envGroup.add(frontRoad);
 
-  const rearRoadGeo = track(new THREE.BoxGeometry(190, 0.06, 7.0));
+  const rearRoadGeo = track(new THREE.BoxGeometry(250, 0.06, 7.0));
   const rearRoad = new THREE.Mesh(rearRoadGeo, roadMat);
   rearRoad.position.set(0, 0.01, -25.5);
   rearRoad.receiveShadow = true;
   envGroup.add(rearRoad);
 
-  const sideRoadGeo = track(new THREE.BoxGeometry(7.0, 0.06, 160));
+  const sideRoadGeo = track(new THREE.BoxGeometry(7.0, 0.06, 230));
   [-37.5, 37.5].forEach((x) => {
     const sideRoad = new THREE.Mesh(sideRoadGeo, roadMat);
     sideRoad.position.set(x, 0.01, 0);
@@ -309,14 +309,14 @@ export function buildOutdoorEnvironment(
     }),
   );
   const sidewalkPads: Array<[number, number, number, number]> = [
-    [0, -48, 66, 36], // Rear Center Block
-    [-58, -48, 32, 36], // Rear Left Block
-    [58, -48, 32, 36], // Rear Right Block
-    [-58, -1, 32, 36], // Left Mid Block
-    [58, -1, 32, 36], // Right Mid Block
-    [0, 44, 66, 36], // Front Across-Street Center Block
-    [-58, 44, 32, 36], // Front Left Block
-    [58, 44, 32, 36], // Front Right Block
+    [0, -94, 66, 36], // Rear Center Block (set back >= 76m from origin)
+    [-82, -94, 72, 36], // Rear Left Block
+    [82, -94, 72, 36], // Rear Right Block
+    [-96, -2, 46, 38], // Left Mid Block (set back >= 73m from origin)
+    [96, -2, 46, 38], // Right Mid Block (set back >= 73m from origin)
+    [0, 92, 66, 36], // Front Across-Street Center Block (set back >= 74m from origin)
+    [-82, 92, 72, 36], // Front Left Block
+    [82, 92, 72, 36], // Front Right Block
   ];
   sidewalkPads.forEach(([x, z, w, d]) => {
     const padGeo = track(new THREE.BoxGeometry(w, 0.14, d));
@@ -371,31 +371,31 @@ export function buildOutdoorEnvironment(
   );
 
   const npcBuildings: NpcBuildingSpec[] = [
-    // Rear District (visible behind AZRIEL STARTUP from default camera angle)
-    { x: -22, z: -41, w: 12, d: 11, h: 28, variant: 'corporate', accentColor: 0x22d3ee, hasCrown: true, hasSpire: true, hasBeacon: true },
-    { x: -3, z: -44, w: 14, d: 12, h: 37, variant: 'cyber', accentColor: 0x38bdf8, hasCrown: true, hasSpire: true, hasBeacon: true },
-    { x: 16, z: -40, w: 12, d: 11, h: 24, variant: 'warm', accentColor: 0xf59e0b, hasCrown: true, hasSpire: false },
-    { x: -47, z: -41, w: 13, d: 12, h: 23, variant: 'slate', accentColor: 0x22d3ee, hasCrown: true, hasSpire: false },
-    { x: -64, z: -46, w: 12, d: 12, h: 31, variant: 'warm', accentColor: 0xfbbf24, hasCrown: true, hasSpire: true },
-    { x: 48, z: -40, w: 13, d: 11, h: 29, variant: 'corporate', accentColor: 0xa3e635, hasCrown: true, hasSpire: true, hasBeacon: true },
-    { x: 65, z: -47, w: 12, d: 12, h: 22, variant: 'slate', accentColor: 0x38bdf8, hasCrown: false, hasSpire: false },
+    // Rear District (set far back so camera orbit around AZRIEL STARTUP stays completely unobstructed)
+    { x: -22, z: -88, w: 13, d: 12, h: 30, variant: 'corporate', accentColor: 0x22d3ee, hasCrown: true, hasSpire: true, hasBeacon: true },
+    { x: -2, z: -94, w: 15, d: 13, h: 40, variant: 'cyber', accentColor: 0x38bdf8, hasCrown: true, hasSpire: true, hasBeacon: true },
+    { x: 20, z: -88, w: 13, d: 12, h: 26, variant: 'warm', accentColor: 0xf59e0b, hasCrown: true, hasSpire: false },
+    { x: -62, z: -88, w: 14, d: 12, h: 25, variant: 'slate', accentColor: 0x22d3ee, hasCrown: true, hasSpire: false },
+    { x: -88, z: -95, w: 13, d: 13, h: 34, variant: 'warm', accentColor: 0xfbbf24, hasCrown: true, hasSpire: true },
+    { x: 62, z: -88, w: 14, d: 12, h: 31, variant: 'corporate', accentColor: 0xa3e635, hasCrown: true, hasSpire: true, hasBeacon: true },
+    { x: 88, z: -95, w: 13, d: 13, h: 24, variant: 'slate', accentColor: 0x38bdf8, hasCrown: false, hasSpire: false },
 
-    // Left District (along Left Avenue)
-    { x: -49, z: 7, w: 11, d: 11, h: 25, variant: 'corporate', accentColor: 0x22d3ee, hasCrown: true, hasSpire: false },
-    { x: -50, z: -10, w: 12, d: 11, h: 18, variant: 'cyber', accentColor: 0xa3e635, hasCrown: false, hasSpire: true },
-    { x: -65, z: -1, w: 12, d: 13, h: 32, variant: 'warm', accentColor: 0xf59e0b, hasCrown: true, hasSpire: true, hasBeacon: true },
+    // Left District (far west of Left Avenue, >= 82m from center)
+    { x: -88, z: 8, w: 12, d: 12, h: 26, variant: 'corporate', accentColor: 0x22d3ee, hasCrown: true, hasSpire: false },
+    { x: -89, z: -10, w: 13, d: 12, h: 20, variant: 'cyber', accentColor: 0xa3e635, hasCrown: false, hasSpire: true },
+    { x: -106, z: -1, w: 13, d: 14, h: 34, variant: 'warm', accentColor: 0xf59e0b, hasCrown: true, hasSpire: true, hasBeacon: true },
 
-    // Right District (along Right Avenue, clear of default camera at (24, 16.5, 29))
-    { x: 50, z: -11, w: 11, d: 11, h: 23, variant: 'cyber', accentColor: 0x22d3ee, hasCrown: true, hasSpire: false },
-    { x: 51, z: 7, w: 11, d: 10, h: 16, variant: 'warm', accentColor: 0xfbbf24, hasCrown: false, hasSpire: false },
-    { x: 66, z: -2, w: 13, d: 13, h: 31, variant: 'corporate', accentColor: 0x38bdf8, hasCrown: true, hasSpire: true, hasBeacon: true },
+    // Right District (far east of Right Avenue, >= 82m from center)
+    { x: 88, z: -10, w: 12, d: 12, h: 24, variant: 'cyber', accentColor: 0x22d3ee, hasCrown: true, hasSpire: false },
+    { x: 89, z: 7, w: 12, d: 11, h: 18, variant: 'warm', accentColor: 0xfbbf24, hasCrown: false, hasSpire: false },
+    { x: 106, z: -1, w: 14, d: 14, h: 33, variant: 'corporate', accentColor: 0x38bdf8, hasCrown: true, hasSpire: true, hasBeacon: true },
 
-    // Front Across-the-Street District (south of Front Avenue, visible on 360 orbit)
-    { x: -19, z: 38, w: 13, d: 10, h: 14, variant: 'warm', accentColor: 0xf59e0b, hasCrown: false, hasSpire: false },
-    { x: -1, z: 41, w: 11, d: 10, h: 20, variant: 'corporate', accentColor: 0x22d3ee, hasCrown: true, hasSpire: false },
-    { x: 17, z: 39, w: 12, d: 10, h: 16, variant: 'slate', accentColor: 0xa3e635, hasCrown: false, hasSpire: false },
-    { x: -49, z: 38, w: 12, d: 11, h: 19, variant: 'warm', accentColor: 0xfbbf24, hasCrown: true, hasSpire: false },
-    { x: 50, z: 39, w: 12, d: 11, h: 17, variant: 'cyber', accentColor: 0x22d3ee, hasCrown: true, hasSpire: false },
+    // Front Outer District (far south, >= 81.5m from center so front camera angles are clear)
+    { x: -21, z: 87, w: 14, d: 11, h: 16, variant: 'warm', accentColor: 0xf59e0b, hasCrown: false, hasSpire: false },
+    { x: 0, z: 92, w: 13, d: 11, h: 22, variant: 'corporate', accentColor: 0x22d3ee, hasCrown: true, hasSpire: false },
+    { x: 21, z: 88, w: 13, d: 11, h: 18, variant: 'slate', accentColor: 0xa3e635, hasCrown: false, hasSpire: false },
+    { x: -64, z: 88, w: 13, d: 12, h: 21, variant: 'warm', accentColor: 0xfbbf24, hasCrown: true, hasSpire: false },
+    { x: 64, z: 89, w: 13, d: 12, h: 19, variant: 'cyber', accentColor: 0x22d3ee, hasCrown: true, hasSpire: false },
   ];
 
   npcBuildings.forEach((spec) => {
@@ -496,12 +496,12 @@ export function buildOutdoorEnvironment(
 
   for (let i = 0; i < skylineCount; i++) {
     const angle = (i / skylineCount) * Math.PI * 2 + 0.11;
-    const radius = 82 + ((i * 19) % 24);
+    const radius = 134 + ((i * 19) % 28);
     const sx = Math.cos(angle) * radius;
     const sz = Math.sin(angle) * radius;
-    const sw = 10 + ((i * 7) % 8);
-    const sd = 10 + ((i * 11) % 8);
-    const sh = 18 + ((i * 13) % 26);
+    const sw = 12 + ((i * 7) % 9);
+    const sd = 12 + ((i * 11) % 9);
+    const sh = 24 + ((i * 13) % 30);
 
     skyDummy.position.set(sx, sh / 2, sz);
     skyDummy.rotation.set(0, (i * 0.35) % (Math.PI / 2), 0);
