@@ -1,24 +1,5 @@
-import {
-  AlignmentType,
-  BorderStyle,
-  Document,
-  Footer,
-  Header,
-  HeadingLevel,
-  Packer,
-  PageNumber,
-  Paragraph,
-  ShadingType,
-  Table,
-  TableCell,
-  TableRow,
-  TextRun,
-  WidthType,
-} from 'docx';
-import PDFDocument from 'pdfkit';
-import PptxGenJS from 'pptxgenjs';
-import * as XLSX from 'xlsx';
-import type { DocumentPreview, OutputFormat } from '../../src/types/company.ts';
+import type { Paragraph as DocxParagraph, Table as DocxTable } from 'docx';
+import type { DocumentPreview, OutputFormat } from '../../src/types/company.js';
 
 export interface GeneratedBufferResult {
   filename: string;
@@ -38,7 +19,25 @@ function safeSlug(input: string): string {
 }
 
 async function buildDocxBuffer(docData: DocumentPreview): Promise<Buffer> {
-  const children: Array<Paragraph | Table> = [
+  const {
+    AlignmentType,
+    BorderStyle,
+    Document,
+    Footer,
+    Header,
+    HeadingLevel,
+    Packer,
+    PageNumber,
+    Paragraph,
+    ShadingType,
+    Table,
+    TableCell,
+    TableRow,
+    TextRun,
+    WidthType,
+  } = await import('docx');
+
+  const children: Array<DocxParagraph | DocxTable> = [
     new Paragraph({
       spacing: { after: 120 },
       children: [
@@ -314,6 +313,8 @@ async function buildDocxBuffer(docData: DocumentPreview): Promise<Buffer> {
 }
 
 async function buildPdfBuffer(docData: DocumentPreview): Promise<Buffer> {
+  const pdfkitMod = await import('pdfkit');
+  const PDFDocument = (pdfkitMod.default ?? pdfkitMod) as typeof import('pdfkit');
   return new Promise((resolve, reject) => {
     const pdf = new PDFDocument({ margin: 54, size: 'A4', bufferPages: true });
     const chunks: Buffer[] = [];
@@ -462,7 +463,11 @@ async function buildPdfBuffer(docData: DocumentPreview): Promise<Buffer> {
 }
 
 async function buildPptxBuffer(docData: DocumentPreview): Promise<Buffer> {
-  const pptx = new PptxGenJS();
+  const pptxMod = (await import('pptxgenjs')) as unknown as {
+    default?: typeof import('pptxgenjs').default;
+  };
+  const PptxGen = (pptxMod.default ?? pptxMod) as unknown as new () => import('pptxgenjs').default;
+  const pptx = new PptxGen();
   pptx.layout = 'LAYOUT_WIDE';
   pptx.author = 'AZRIEL STARTUP';
   pptx.title = docData.title;
@@ -611,7 +616,9 @@ async function buildPptxBuffer(docData: DocumentPreview): Promise<Buffer> {
   return Buffer.isBuffer(out) ? out : Buffer.from(out as ArrayBuffer);
 }
 
-function buildXlsxBuffer(docData: DocumentPreview): Buffer {
+async function buildXlsxBuffer(docData: DocumentPreview): Promise<Buffer> {
+  const xlsxMod = await import('xlsx');
+  const XLSX = (xlsxMod.default ?? xlsxMod) as typeof import('xlsx');
   const wb = XLSX.utils.book_new();
 
   const overviewRows = [
@@ -719,7 +726,7 @@ export async function generateDocumentBuffer(params: {
       mimeType = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
       break;
     case 'XLSX':
-      buffer = buildXlsxBuffer(params.document);
+      buffer = await buildXlsxBuffer(params.document);
       mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
       break;
     case 'TXT':

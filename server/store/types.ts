@@ -12,7 +12,7 @@ import type {
   TaskDocumentRecord,
   TaskRecord,
   TaskStatus,
-} from '../../src/types/company.ts';
+} from '../../src/types/company.js';
 
 export interface StoredUser {
   id: string;

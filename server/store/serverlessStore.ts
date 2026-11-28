@@ -14,7 +14,7 @@ import type {
   TaskRecord,
   TaskRevisionRecord,
   TaskStatus,
-} from '../../src/types/company.ts';
+} from '../../src/types/company.js';
 import {
   INITIAL_AGENTS,
   type CreateTaskInput,
@@ -22,7 +22,7 @@ import {
   type PersistenceMode,
   type StoredTask,
   type StoredUser,
-} from './types.ts';
+} from './types.js';
 
 interface EphemeralState {
   users: StoredUser[];

@@ -1,7 +1,7 @@
 import { ThinkingLevel, Type } from '@google/genai';
-import type { CitationStyle, DocumentPreview, OutputFormat } from '../../src/types/company.ts';
-import { GEMINI_MODEL_FAST, getGeminiClient, withGeminiRetry } from '../services/geminiClient.ts';
-import type { AdminBriefOutput } from './administratorAgent.ts';
+import type { CitationStyle, DocumentPreview, OutputFormat } from '../../src/types/company.js';
+import { GEMINI_MODEL_FAST, getGeminiClient, withGeminiRetry } from '../services/geminiClient.js';
+import type { AdminBriefOutput } from './administratorAgent.js';
 
 export interface QualityControlResult {
   approved: boolean;

@@ -1,6 +1,6 @@
 import { ThinkingLevel, Type } from '@google/genai';
-import type { CitationStyle, JobType, OutputFormat } from '../../src/types/company.ts';
-import { GEMINI_MODEL_FAST, getGeminiClient, withGeminiRetry } from '../services/geminiClient.ts';
+import type { CitationStyle, JobType, OutputFormat } from '../../src/types/company.js';
+import { GEMINI_MODEL_FAST, getGeminiClient, withGeminiRetry } from '../services/geminiClient.js';
 
 export interface AdminInput {
   taskId: string;

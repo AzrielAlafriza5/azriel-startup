@@ -2,10 +2,10 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
-import { createApiApp } from './server/app.ts';
-import { requireAuth } from './server/auth.ts';
-import { enqueueTask, registerSseClient, unregisterSseClient } from './server/queue/jobQueue.ts';
-import { getStore } from './server/store/index.ts';
+import { createApiApp } from './server/app.js';
+import { requireAuth } from './server/auth.js';
+import { enqueueTask, registerSseClient, unregisterSseClient } from './server/queue/jobQueue.js';
+import { getStore } from './server/store/index.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 

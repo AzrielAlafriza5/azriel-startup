@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import type { Response } from 'express';
-import { executeFullCompanyPipeline } from '../agents/pipelineRunner.ts';
-import { getStore } from '../store/index.ts';
+import { executeFullCompanyPipeline } from '../agents/pipelineRunner.js';
+import { getStore } from '../store/index.js';
 
 interface QueuedJob {
   taskId: string;

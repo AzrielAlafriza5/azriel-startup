@@ -1,6 +1,6 @@
 import { ThinkingLevel, Type } from '@google/genai';
-import type { AdminBriefOutput } from './administratorAgent.ts';
-import { GEMINI_MODEL_FAST, getGeminiClient, withGeminiRetry } from '../services/geminiClient.ts';
+import type { AdminBriefOutput } from './administratorAgent.js';
+import { GEMINI_MODEL_FAST, getGeminiClient, withGeminiRetry } from '../services/geminiClient.js';
 
 export interface ResearchSectionOutput {
   heading: string;

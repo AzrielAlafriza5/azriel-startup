@@ -1,5 +1,5 @@
-import { ServerlessTmpStore } from './serverlessStore.ts';
-import type { DataStore } from './types.ts';
+import { ServerlessTmpStore } from './serverlessStore.js';
+import type { DataStore } from './types.js';
 
 let cachedStore: DataStore | null = null;
 

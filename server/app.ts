@@ -2,11 +2,11 @@ import crypto from 'crypto';
 import express from 'express';
 import multer from 'multer';
 import path from 'path';
-import { createGuestWorkspace, requireAuth } from './auth.ts';
-import { runPipelineStep } from './agents/pipelineRunner.ts';
-import { isGeminiConfigured } from './services/geminiClient.ts';
-import { getStore, isServerlessRuntime } from './store/index.ts';
-import type { CitationStyle, JobType, OutputFormat } from '../src/types/company.ts';
+import { createGuestWorkspace, requireAuth } from './auth.js';
+import { runPipelineStep } from './agents/pipelineRunner.js';
+import { isGeminiConfigured } from './services/geminiClient.js';
+import { getStore, isServerlessRuntime } from './store/index.js';
+import type { CitationStyle, JobType, OutputFormat } from '../src/types/company.js';
 
 export interface CreateApiAppOptions {
   enableBackgroundQueue?: boolean;

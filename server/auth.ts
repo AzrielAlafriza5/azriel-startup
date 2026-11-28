@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { getStore } from './store/index.ts';
-import type { UserSession } from '../src/types/company.ts';
+import { getStore } from './store/index.js';
+import type { UserSession } from '../src/types/company.js';
 
 function resolveEphemeralSigningKey(): string {
   const configuredSecret = process.env.SESSION_SECRET?.trim();

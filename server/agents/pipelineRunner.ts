@@ -5,13 +5,13 @@ import type {
   DocumentPreview,
   TaskDetailPayload,
   TaskStatus,
-} from '../../src/types/company.ts';
-import { runAdministratorAgent, type AdminBriefOutput } from './administratorAgent.ts';
-import { runDocumentAgent } from './documentAgent.ts';
-import { runQualityControlAgent } from './qualityControlAgent.ts';
-import { runResearchAgent, type ResearchOutput } from './researchAgent.ts';
-import { generateDocumentBuffer } from '../services/documentGenerator.ts';
-import { getStore } from '../store/index.ts';
+} from '../../src/types/company.js';
+import { runAdministratorAgent, type AdminBriefOutput } from './administratorAgent.js';
+import { runDocumentAgent } from './documentAgent.js';
+import { runQualityControlAgent } from './qualityControlAgent.js';
+import { runResearchAgent, type ResearchOutput } from './researchAgent.js';
+import { generateDocumentBuffer } from '../services/documentGenerator.js';
+import { getStore } from '../store/index.js';
 
 export interface PipelineState {
   stage: 'admin' | 'research' | 'document' | 'qc' | 'done';
