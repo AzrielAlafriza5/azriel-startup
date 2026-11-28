@@ -1,0 +1,6 @@
+{
+  "name": "AZRIEL STARTUP",
+  "description": "AI Virtual Company — Full-Stack 3D AI Agent Platform. Your AI workforce, working for you.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
