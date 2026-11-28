@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AlertTriangle, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { CitationStyle, GraphicsQuality, UserSession } from '../types/company';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsViewProps {
   session: UserSession;
@@ -94,6 +95,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ))}
           </div>
         </div>
+      </div>
+
+      {/* Install to Mobile Home Screen */}
+      <div className="rounded-xl border border-white/10 bg-[#111827] p-5 space-y-3">
+        <h2 className="font-display text-base font-semibold text-[#F8FAFC]">
+          Aplikasi Mobile &amp; Layar Beranda
+        </h2>
+        <PWAInstallButton variant="card" />
       </div>
 
       {/* Temporary Workspace & Honest Architecture Disclosure */}

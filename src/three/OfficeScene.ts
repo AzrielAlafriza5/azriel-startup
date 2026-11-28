@@ -55,6 +55,18 @@ export class OfficeSceneController {
   private desiredCamPos = DEFAULT_CAMERA_POS.clone();
   private desiredTarget = DEFAULT_CAMERA_TARGET.clone();
 
+  // Touch gesture smoothing state (accumulated atomically from TouchEvent)
+  private touchThetaDelta = 0;
+  private touchPhiDelta = 0;
+  private touchLogZoomDelta = 0;
+  private touchPanDeltaX = 0;
+  private touchPanDeltaY = 0;
+  private readonly _touchSpherical = new THREE.Spherical();
+  private readonly _touchOffset = new THREE.Vector3();
+  private readonly _touchRight = new THREE.Vector3();
+  private readonly _touchUp = new THREE.Vector3();
+  private readonly _touchPanVec = new THREE.Vector3();
+
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
   private clock = new THREE.Clock();
@@ -101,9 +113,19 @@ export class OfficeSceneController {
       const w = Math.max(this.container.clientWidth, 320);
       const h = Math.max(this.container.clientHeight, 240);
       this.renderer.setSize(w, h);
-      this.container.appendChild(this.renderer.domElement);
+      const dom = this.renderer.domElement;
+      dom.style.display = 'block';
+      dom.style.touchAction = 'none';
+      dom.style.userSelect = 'none';
+      const vendorStyle = dom.style as CSSStyleDeclaration & {
+        webkitUserSelect?: string;
+        webkitTouchCallout?: string;
+      };
+      vendorStyle.webkitUserSelect = 'none';
+      vendorStyle.webkitTouchCallout = 'none';
+      this.container.appendChild(dom);
 
-      this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      dom.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
         this.callbacks.onWebglError?.('Konteks WebGL terhenti sementara.');
       });
@@ -207,12 +229,20 @@ export class OfficeSceneController {
       this.npcRigs,
     );
 
-    // OrbitControls (Desktop + Mobile Touch)
+    // OrbitControls (Desktop Mouse/Wheel + Touch configuration)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableRotate = true;
+    this.controls.enableZoom = true;
+    this.controls.enablePan = true;
     this.controls.enableDamping = !this.isSoftwareGl;
-    this.controls.dampingFactor = 0.06;
+    this.controls.dampingFactor = 0.08;
+    this.controls.rotateSpeed = 0.9;
+    this.controls.zoomSpeed = 1.05;
+    this.controls.panSpeed = 1.0;
+    this.controls.screenSpacePanning = true;
     this.controls.minDistance = 4;
     this.controls.maxDistance = 68;
+    this.controls.minPolarAngle = 0.08;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
     this.controls.target.copy(DEFAULT_CAMERA_TARGET);
     this.controls.touches = {
@@ -230,6 +260,51 @@ export class OfficeSceneController {
     }
   }
 
+  private handleTapSelect(clientX: number, clientY: number): void {
+    const dom = this.renderer.domElement;
+    const rect = dom.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hits = this.raycaster.intersectObjects(this.clickables, false);
+    if (hits.length > 0) {
+      const charId = hits[0].object.userData.characterId as AgentId | undefined;
+      if (charId) {
+        this.selectServer(null, false);
+        this.selectCharacter(charId);
+        return;
+      }
+      const serverId = hits[0].object.userData.serverId as string | undefined;
+      if (serverId) {
+        this.selectCharacter(null, false);
+        this.selectServer(serverId, true);
+        return;
+      }
+    }
+    this.selectCharacter(null, false);
+    this.selectServer(null, false);
+  }
+
+  private handleRoomFocusAt(clientX: number, clientY: number): void {
+    const dom = this.renderer.domElement;
+    const rect = dom.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hits = this.raycaster.intersectObjects(this.roomHitboxes, false);
+    if (hits.length > 0) {
+      const roomId = hits[0].object.userData.roomId as RoomId | undefined;
+      if (roomId) {
+        this.focusRoom(roomId);
+        this.callbacks.onFocusRoom?.(roomId);
+      }
+    }
+  }
+
   private bindEvents(): void {
     const dom = this.renderer.domElement;
 
@@ -242,68 +317,321 @@ export class OfficeSceneController {
       this.renderer.setSize(w, h);
     };
 
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
+    resizeObserver?.observe(this.container);
+
+    // Prevent OrbitControls' PointerEvent handlers from processing touch pointers
+    // (we use atomic TouchEvents below so multi-touch never suffers stale pointers or pinch-end jerks)
+    const blockTouchPointerForOrbit = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        e.stopImmediatePropagation();
+      }
+    };
+
     let downPos = { x: 0, y: 0 };
-    const onPointerDown = (e: PointerEvent) => {
+    let lastTouchTime = 0;
+
+    const onMousePointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
       downPos = { x: e.clientX, y: e.clientY };
     };
 
     const onClick = (e: MouseEvent) => {
+      // Ignore synthetic click events triggered shortly after touch gestures
+      if (performance.now() - lastTouchTime < 450) return;
       if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
-      const rect = dom.getBoundingClientRect();
-      this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      this.raycaster.setFromCamera(this.pointer, this.camera);
-      const hits = this.raycaster.intersectObjects(this.clickables, false);
-      if (hits.length > 0) {
-        const charId = hits[0].object.userData.characterId as AgentId | undefined;
-        if (charId) {
-          this.selectServer(null, false);
-          this.selectCharacter(charId);
-          return;
-        }
-        const serverId = hits[0].object.userData.serverId as string | undefined;
-        if (serverId) {
-          this.selectCharacter(null, false);
-          this.selectServer(serverId, true);
-          return;
-        }
-      }
-      this.selectCharacter(null, false);
-      this.selectServer(null, false);
+      this.handleTapSelect(e.clientX, e.clientY);
     };
 
     const onDblClick = (e: MouseEvent) => {
-      const rect = dom.getBoundingClientRect();
-      this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      this.raycaster.setFromCamera(this.pointer, this.camera);
-      const hits = this.raycaster.intersectObjects(this.roomHitboxes, false);
-      if (hits.length > 0) {
-        const roomId = hits[0].object.userData.roomId as RoomId | undefined;
-        if (roomId) {
-          this.focusRoom(roomId);
-          this.callbacks.onFocusRoom?.(roomId);
-        }
+      if (performance.now() - lastTouchTime < 450) return;
+      this.handleRoomFocusAt(e.clientX, e.clientY);
+    };
+
+    // Atomic Mobile Touch Controller (1-finger Rotate, 2-finger Pinch Zoom & Pan)
+    let lastSingle = { x: 0, y: 0 };
+    let lastMid = { x: 0, y: 0 };
+    let lastPinchDist = 0;
+    let lastTwoFingerTime = 0;
+    let tapStartPos = { x: 0, y: 0 };
+    let tapMaxTouches = 0;
+    let tapMoved = false;
+    let lastTapTime = 0;
+    let lastTapPos = { x: 0, y: 0 };
+
+    const resetTouchGestureState = () => {
+      lastPinchDist = 0;
+      tapMaxTouches = 0;
+      tapMoved = false;
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+      lastTouchTime = performance.now();
+      this.camTransitionActive = false;
+
+      const count = e.touches.length;
+      if (count === 1) {
+        const t = e.touches[0];
+        lastSingle = { x: t.clientX, y: t.clientY };
+        lastPinchDist = 0;
+        tapStartPos = { x: t.clientX, y: t.clientY };
+        tapMaxTouches = Math.max(tapMaxTouches, 1);
+        tapMoved = false;
+      } else if (count >= 2) {
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        tapMaxTouches = Math.max(tapMaxTouches, 2);
+        tapMoved = true;
+        lastTwoFingerTime = performance.now();
+        lastPinchDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+        lastMid = {
+          x: (t0.clientX + t1.clientX) * 0.5,
+          y: (t0.clientY + t1.clientY) * 0.5,
+        };
       }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+      lastTouchTime = performance.now();
+      this.camTransitionActive = false;
+
+      const count = e.touches.length;
+      if (count === 1 && this.controls.touches.ONE === THREE.TOUCH.ROTATE && this.controls.enableRotate) {
+        const t = e.touches[0];
+
+        // Suppress brief 1-finger residual movement right after lifting a 2-finger pinch
+        if (performance.now() - lastTwoFingerTime < 120) {
+          lastSingle = { x: t.clientX, y: t.clientY };
+          return;
+        }
+
+        const dx = t.clientX - lastSingle.x;
+        const dy = t.clientY - lastSingle.y;
+        lastSingle = { x: t.clientX, y: t.clientY };
+
+        if (Math.hypot(t.clientX - tapStartPos.x, t.clientY - tapStartPos.y) > 10) {
+          tapMoved = true;
+        }
+
+        // Guard against sudden pointer-swap jumps
+        if (Math.hypot(dx, dy) > 140) return;
+
+        const refSize = Math.max(240, Math.min(dom.clientWidth, dom.clientHeight));
+        const rotScale = (2 * Math.PI * this.controls.rotateSpeed) / refSize;
+        this.touchThetaDelta -= dx * rotScale;
+        this.touchPhiDelta -= dy * rotScale;
+      } else if (count >= 2 && this.controls.touches.TWO === THREE.TOUCH.DOLLY_PAN) {
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        lastTwoFingerTime = performance.now();
+        tapMoved = true;
+
+        const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+        const midX = (t0.clientX + t1.clientX) * 0.5;
+        const midY = (t0.clientY + t1.clientY) * 0.5;
+
+        // Pinch to Zoom (smooth log-space scaling with zero focal drift)
+        if (this.controls.enableZoom && lastPinchDist >= 12 && dist >= 12) {
+          const rawRatio = lastPinchDist / dist;
+          const clampedRatio = Math.max(0.75, Math.min(1.35, rawRatio));
+          this.touchLogZoomDelta += Math.log(clampedRatio) * this.controls.zoomSpeed;
+        }
+
+        // Two-Finger Pan (tracks exact midpoint of both fingers)
+        if (this.controls.enablePan && lastPinchDist > 0) {
+          const panDx = midX - lastMid.x;
+          const panDy = midY - lastMid.y;
+          if (Math.hypot(panDx, panDy) < 120) {
+            this.touchPanDeltaX += panDx * this.controls.panSpeed;
+            this.touchPanDeltaY += panDy * this.controls.panSpeed;
+          }
+        }
+
+        lastPinchDist = dist;
+        lastMid = { x: midX, y: midY };
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+      lastTouchTime = performance.now();
+
+      if (e.touches.length === 1) {
+        // Re-anchor remaining finger smoothly when going from 2 -> 1 finger
+        const remaining = e.touches[0];
+        lastSingle = { x: remaining.clientX, y: remaining.clientY };
+        lastPinchDist = 0;
+        lastTwoFingerTime = performance.now();
+        return;
+      }
+
+      if (e.touches.length === 0) {
+        const wasSingleCleanTap =
+          e.type === 'touchend' && tapMaxTouches === 1 && !tapMoved && e.changedTouches.length === 1;
+        if (wasSingleCleanTap) {
+          const t = e.changedTouches[0];
+          const now = performance.now();
+          const tapDist = Math.hypot(t.clientX - lastTapPos.x, t.clientY - lastTapPos.y);
+          if (now - lastTapTime < 300 && tapDist < 28) {
+            this.handleRoomFocusAt(t.clientX, t.clientY);
+            lastTapTime = 0;
+          } else {
+            this.handleTapSelect(t.clientX, t.clientY);
+            lastTapTime = now;
+            lastTapPos = { x: t.clientX, y: t.clientY };
+          }
+        }
+        resetTouchGestureState();
+      }
+    };
+
+    const preventIosGesture = (e: Event) => {
+      e.preventDefault();
     };
 
     const onVisibility = () => {
       this.tabHidden = document.hidden;
+      if (this.tabHidden) {
+        resetTouchGestureState();
+      }
     };
 
     window.addEventListener('resize', handleResize);
-    dom.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('orientationchange', handleResize);
+    window.addEventListener('blur', resetTouchGestureState);
+    dom.addEventListener('pointerdown', blockTouchPointerForOrbit, { capture: true });
+    dom.addEventListener('pointermove', blockTouchPointerForOrbit, { capture: true });
+    dom.addEventListener('pointerup', blockTouchPointerForOrbit, { capture: true });
+    dom.addEventListener('pointercancel', blockTouchPointerForOrbit, { capture: true });
+    dom.addEventListener('pointerdown', onMousePointerDown);
     dom.addEventListener('click', onClick);
     dom.addEventListener('dblclick', onDblClick);
+    dom.addEventListener('touchstart', onTouchStart, { passive: false });
+    dom.addEventListener('touchmove', onTouchMove, { passive: false });
+    dom.addEventListener('touchend', onTouchEnd, { passive: false });
+    dom.addEventListener('touchcancel', onTouchEnd, { passive: false });
+    dom.addEventListener('gesturestart', preventIosGesture, { passive: false });
+    dom.addEventListener('gesturechange', preventIosGesture, { passive: false });
+    dom.addEventListener('gestureend', preventIosGesture, { passive: false });
     document.addEventListener('visibilitychange', onVisibility);
 
     this.cleanupListeners = () => {
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', handleResize);
-      dom.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('orientationchange', handleResize);
+      window.removeEventListener('blur', resetTouchGestureState);
+      dom.removeEventListener('pointerdown', blockTouchPointerForOrbit, { capture: true });
+      dom.removeEventListener('pointermove', blockTouchPointerForOrbit, { capture: true });
+      dom.removeEventListener('pointerup', blockTouchPointerForOrbit, { capture: true });
+      dom.removeEventListener('pointercancel', blockTouchPointerForOrbit, { capture: true });
+      dom.removeEventListener('pointerdown', onMousePointerDown);
       dom.removeEventListener('click', onClick);
       dom.removeEventListener('dblclick', onDblClick);
+      dom.removeEventListener('touchstart', onTouchStart);
+      dom.removeEventListener('touchmove', onTouchMove);
+      dom.removeEventListener('touchend', onTouchEnd);
+      dom.removeEventListener('touchcancel', onTouchEnd);
+      dom.removeEventListener('gesturestart', preventIosGesture);
+      dom.removeEventListener('gesturechange', preventIosGesture);
+      dom.removeEventListener('gestureend', preventIosGesture);
       document.removeEventListener('visibilitychange', onVisibility);
     };
+  }
+
+  private applyTouchCameraDeltas(delta: number): void {
+    const hasTouchDelta =
+      Math.abs(this.touchThetaDelta) > 1e-5 ||
+      Math.abs(this.touchPhiDelta) > 1e-5 ||
+      Math.abs(this.touchLogZoomDelta) > 1e-5 ||
+      Math.abs(this.touchPanDeltaX) > 1e-4 ||
+      Math.abs(this.touchPanDeltaY) > 1e-4;
+
+    if (!hasTouchDelta) return;
+
+    const alpha = this.controls.enableDamping
+      ? Math.min(1, 1 - Math.exp(-16 * Math.max(delta, 0.001)))
+      : 1;
+
+    const stepTheta = this.touchThetaDelta * alpha;
+    const stepPhi = this.touchPhiDelta * alpha;
+    const stepLogZoom = this.touchLogZoomDelta * alpha;
+    const stepPanX = this.touchPanDeltaX * alpha;
+    const stepPanY = this.touchPanDeltaY * alpha;
+
+    this.touchThetaDelta -= stepTheta;
+    this.touchPhiDelta -= stepPhi;
+    this.touchLogZoomDelta -= stepLogZoom;
+    this.touchPanDeltaX -= stepPanX;
+    this.touchPanDeltaY -= stepPanY;
+
+    // 1. Apply Two-Finger Pan in screen space before orbit spherical transform
+    if (Math.abs(stepPanX) > 1e-5 || Math.abs(stepPanY) > 1e-5) {
+      const h = Math.max(this.renderer.domElement.clientHeight, 240);
+      this._touchOffset.copy(this.camera.position).sub(this.controls.target);
+      const targetDistance =
+        this._touchOffset.length() * Math.tan(((this.camera.fov / 2) * Math.PI) / 180);
+
+      this.camera.updateMatrix();
+      this._touchRight.setFromMatrixColumn(this.camera.matrix, 0);
+      this._touchUp.setFromMatrixColumn(this.camera.matrix, 1);
+
+      this._touchPanVec
+        .copy(this._touchRight)
+        .multiplyScalar((-2 * stepPanX * targetDistance) / h)
+        .addScaledVector(this._touchUp, (2 * stepPanY * targetDistance) / h);
+
+      this.controls.target.add(this._touchPanVec);
+      this.camera.position.add(this._touchPanVec);
+
+      // Keep pan target within reasonable bounds around the building plaza
+      const clampedX = Math.max(-36, Math.min(36, this.controls.target.x));
+      const clampedY = Math.max(0.5, Math.min(16, this.controls.target.y));
+      const clampedZ = Math.max(-36, Math.min(36, this.controls.target.z));
+      const corrX = clampedX - this.controls.target.x;
+      const corrY = clampedY - this.controls.target.y;
+      const corrZ = clampedZ - this.controls.target.z;
+      if (corrX !== 0 || corrY !== 0 || corrZ !== 0) {
+        this.controls.target.set(clampedX, clampedY, clampedZ);
+        this.camera.position.x += corrX;
+        this.camera.position.y += corrY;
+        this.camera.position.z += corrZ;
+      }
+    }
+
+    // 2. Apply 1-Finger Rotate + 2-Finger Pinch Zoom smoothly in spherical coords around target
+    this._touchOffset.copy(this.camera.position).sub(this.controls.target);
+    this._touchSpherical.setFromVector3(this._touchOffset);
+    this._touchSpherical.theta += stepTheta;
+
+    const nextPhi = this._touchSpherical.phi + stepPhi;
+    if (nextPhi <= this.controls.minPolarAngle) {
+      this._touchSpherical.phi = this.controls.minPolarAngle;
+      if (this.touchPhiDelta < 0) this.touchPhiDelta = 0;
+    } else if (nextPhi >= this.controls.maxPolarAngle) {
+      this._touchSpherical.phi = this.controls.maxPolarAngle;
+      if (this.touchPhiDelta > 0) this.touchPhiDelta = 0;
+    } else {
+      this._touchSpherical.phi = nextPhi;
+    }
+
+    const nextRadius = this._touchSpherical.radius * Math.exp(stepLogZoom);
+    if (nextRadius <= this.controls.minDistance) {
+      this._touchSpherical.radius = this.controls.minDistance;
+      if (this.touchLogZoomDelta < 0) this.touchLogZoomDelta = 0;
+    } else if (nextRadius >= this.controls.maxDistance) {
+      this._touchSpherical.radius = this.controls.maxDistance;
+      if (this.touchLogZoomDelta > 0) this.touchLogZoomDelta = 0;
+    } else {
+      this._touchSpherical.radius = nextRadius;
+    }
+
+    this._touchSpherical.makeSafe();
+
+    this._touchOffset.setFromSpherical(this._touchSpherical);
+    this.camera.position.copy(this.controls.target).add(this._touchOffset);
   }
 
   private cleanupListeners: () => void = () => {};
@@ -407,16 +735,23 @@ export class OfficeSceneController {
       }
 
       const rawDelta = this.clock.getDelta();
+      const delta = Math.min(rawDelta, 0.05);
       const elapsed = this.clock.getElapsedTime();
 
       if (this.camTransitionActive) {
+        this.touchThetaDelta = 0;
+        this.touchPhiDelta = 0;
+        this.touchLogZoomDelta = 0;
+        this.touchPanDeltaX = 0;
+        this.touchPanDeltaY = 0;
+
         const k = 4.5;
-        this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.desiredCamPos.x, k, rawDelta);
-        this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this.desiredCamPos.y, k, rawDelta);
-        this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this.desiredCamPos.z, k, rawDelta);
-        this.controls.target.x = THREE.MathUtils.damp(this.controls.target.x, this.desiredTarget.x, k, rawDelta);
-        this.controls.target.y = THREE.MathUtils.damp(this.controls.target.y, this.desiredTarget.y, k, rawDelta);
-        this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, this.desiredTarget.z, k, rawDelta);
+        this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.desiredCamPos.x, k, delta);
+        this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this.desiredCamPos.y, k, delta);
+        this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this.desiredCamPos.z, k, delta);
+        this.controls.target.x = THREE.MathUtils.damp(this.controls.target.x, this.desiredTarget.x, k, delta);
+        this.controls.target.y = THREE.MathUtils.damp(this.controls.target.y, this.desiredTarget.y, k, delta);
+        this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, this.desiredTarget.z, k, delta);
 
         if (
           this.camera.position.distanceTo(this.desiredCamPos) < 0.08 &&
@@ -424,11 +759,13 @@ export class OfficeSceneController {
         ) {
           this.camTransitionActive = false;
         }
+      } else {
+        this.applyTouchCameraDeltas(delta);
       }
 
-      this.animController.update(rawDelta, elapsed, this.quality === 'LOW');
+      this.animController.update(delta, elapsed, this.quality === 'LOW');
       this.buildingHandles.updateDynamicElements(elapsed, this.activePrinter);
-      this.serverCluster.update(rawDelta, elapsed, this.camera.position, this.quality === 'LOW');
+      this.serverCluster.update(delta, elapsed, this.camera.position, this.quality === 'LOW');
 
       if (this.selectedId) {
         const ring = this.agentRigs[this.selectedId].selectionRing;

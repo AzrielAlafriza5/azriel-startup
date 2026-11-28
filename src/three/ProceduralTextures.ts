@@ -168,7 +168,7 @@ export function makeSignageTexture(
     drawSign(img);
     tex.needsUpdate = true;
   };
-  img.src = '/assets/aistudio/Premium_Floral_A_App_Icon_f70dbcee.png';
+  img.src = '/pwa-512x512.png';
 
   return tex;
 }

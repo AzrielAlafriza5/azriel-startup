@@ -129,10 +129,10 @@ export const VirtualOfficeView: React.FC<VirtualOfficeViewProps> = ({
   return (
     <div
       ref={viewportWrapRef}
-      className="relative w-full h-full overflow-hidden bg-[#090D14] select-none"
+      className="relative w-full h-full overflow-hidden overscroll-none bg-[#090D14] select-none"
     >
       {/* WebGL Canvas Mount */}
-      <div ref={containerRef} className="w-full h-full" />
+      <div ref={containerRef} className="w-full h-full touch-none overscroll-none select-none" />
 
       {/* WebGL Fallback View */}
       {webglError && (

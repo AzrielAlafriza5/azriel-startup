@@ -4,6 +4,7 @@ import { DocumentDetailView } from './components/DocumentDetailView';
 import { HistoryView } from './components/HistoryView';
 import { MonitoringView } from './components/MonitoringView';
 import { NewTaskView } from './components/NewTaskView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { SettingsView } from './components/SettingsView';
 import { TopBar, type AppPage } from './components/TopBar';
 import { VirtualOfficeView } from './components/VirtualOfficeView';
@@ -305,7 +306,11 @@ export default function App() {
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#090D14] text-[#F8FAFC]">
       <TopBar activePage={activePage} onNavigate={setActivePage} />
 
-      <main className="relative flex-1 overflow-y-auto">
+      <main
+        className={`relative flex-1 ${
+          activePage === 'office' ? 'overflow-hidden overscroll-none' : 'overflow-y-auto'
+        }`}
+      >
         {activePage === 'office' && (
           <VirtualOfficeView
             agents={agents}
@@ -429,6 +434,7 @@ export default function App() {
           ))}
         </div>
       )}
+      <OfflineIndicator />
     </div>
   );
 }

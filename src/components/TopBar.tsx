@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type AppPage = 'office' | 'new_task' | 'monitoring' | 'history' | 'detail' | 'settings';
 
@@ -61,7 +62,7 @@ export const TopBar: React.FC<TopBarProps> = ({ activePage, onNavigate }) => {
         className="flex items-center gap-1.5 sm:gap-3 font-display text-xs sm:text-lg font-bold tracking-tight text-[#F8FAFC] whitespace-nowrap shrink-0 cursor-pointer hover:text-[#A3E635] transition-colors"
       >
         <img
-          src="/assets/aistudio/Premium_Floral_A_App_Icon_f70dbcee.png"
+          src="/pwa-192x192.png"
           alt="AZRIEL STARTUP Logo"
           className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg object-cover ring-1 ring-white/15 shrink-0"
         />
@@ -139,9 +140,15 @@ export const TopBar: React.FC<TopBarProps> = ({ activePage, onNavigate }) => {
                   </button>
                 );
               })}
+              <PWAInstallButton
+                variant="menu-item"
+                onActionComplete={() => setMobileMenuOpen(false)}
+              />
             </div>
           )}
         </div>
+
+        <PWAInstallButton variant="topbar" />
 
         <button
           type="button"
