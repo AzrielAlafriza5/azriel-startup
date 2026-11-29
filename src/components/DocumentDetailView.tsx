@@ -29,7 +29,18 @@ export const DocumentDetailView: React.FC<DocumentDetailViewProps> = ({ detail, 
     setDownloading(true);
     setDownloadError(null);
     try {
-      await downloadTaskDocument(task.id, latestDoc.id, latestDoc.filename);
+      await downloadTaskDocument(
+        task.id,
+        latestDoc.id,
+        latestDoc.filename,
+        preview
+          ? {
+              format: latestDoc.format,
+              document: preview,
+              version: latestDoc.version,
+            }
+          : undefined,
+      );
     } catch (err) {
       setDownloadError(err instanceof Error ? err.message : 'Gagal mengunduh file.');
     } finally {

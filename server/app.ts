@@ -2,11 +2,19 @@ import crypto from 'crypto';
 import express from 'express';
 import multer from 'multer';
 import path from 'path';
-import { createGuestWorkspace, requireAuth } from './auth.js';
+import { createGuestWorkspace, requireAuth, signPayload, verifySignedPayload } from './auth.js';
 import { runPipelineStep } from './agents/pipelineRunner.js';
+import { generateDocumentBuffer } from './services/documentGenerator.js';
 import { isGeminiConfigured } from './services/geminiClient.js';
 import { getStore, isServerlessRuntime } from './store/index.js';
-import type { CitationStyle, JobType, OutputFormat } from '../src/types/company.js';
+import type { StoredTask } from './store/types.js';
+import type {
+  CitationStyle,
+  DocumentPreview,
+  JobType,
+  OutputFormat,
+  TaskDetailPayload,
+} from '../src/types/company.js';
 
 export interface CreateApiAppOptions {
   enableBackgroundQueue?: boolean;
@@ -32,7 +40,7 @@ export function createApiApp(options: CreateApiAppOptions = {}): express.Express
   const app = express();
   app.set('trust proxy', true);
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   // Security headers & explicit CORS allowlist for separated frontend/backend hosting
   const allowedOrigins = (process.env.CORS_ORIGINS || '')
@@ -241,28 +249,62 @@ export function createApiApp(options: CreateApiAppOptions = {}): express.Express
         options.onTaskEnqueued(jobId, req.user!.id);
       }
 
+      const stored = await store.getTaskById(jobId, req.user!.id);
       const detail = await store.getTaskDetailForUser(jobId, req.user!.id);
-      res.status(201).json({ ...detail, executionMode });
+      const stateToken =
+        detail && stored
+          ? signPayload({
+              task: stored,
+              logs: detail.logs,
+              references: detail.references,
+              revisions: detail.revisions,
+            })
+          : undefined;
+      res.status(201).json({ ...detail, executionMode, stateToken });
     },
   );
 
   // Serverless-friendly single-stage execution endpoint (Azril Al -> Mansuer -> Andik -> Azril Muz)
   app.post('/api/tasks/:id/step', requireAuth, rateLimit(30, 60_000), async (req, res) => {
+    const taskId = String(req.params.id);
+    const store = await getStore();
     try {
-      const taskId = String(req.params.id);
+      const existing = await store.getTaskById(taskId, req.user!.id);
+      if (!existing && typeof req.body?.stateToken === 'string') {
+        const snapshot = verifySignedPayload<{
+          task: StoredTask;
+          logs: TaskDetailPayload['logs'];
+          references: TaskDetailPayload['references'];
+          revisions: TaskDetailPayload['revisions'];
+        }>(req.body.stateToken);
+        if (snapshot && snapshot.task?.id === taskId && snapshot.task?.user_id === req.user!.id) {
+          await store.restoreTaskSnapshot(snapshot);
+        }
+      }
+
       const result = await runPipelineStep(taskId, req.user!.id, undefined, false);
-      const store = await getStore();
-      const agents = await store.getAgents();
+      const [agents, stored] = await Promise.all([
+        store.getAgents(),
+        store.getTaskById(taskId, req.user!.id),
+      ]);
+      const stateToken =
+        result.detail && stored
+          ? signPayload({
+              task: stored,
+              logs: result.detail.logs,
+              references: result.detail.references,
+              revisions: result.detail.revisions,
+            })
+          : undefined;
+
       res.json({
         done: result.done,
         detail: result.detail,
         agents,
+        stateToken,
       });
     } catch (err) {
-      const store = await getStore();
-      const detail = await store
-        .getTaskDetailForUser(String(req.params.id), req.user!.id)
-        .catch(() => null);
+      const detail = await store.getTaskDetailForUser(taskId, req.user!.id).catch(() => null);
       const agents = await store.getAgents().catch(() => []);
       const status = detail ? 500 : 404;
       res.status(status).json({
@@ -307,6 +349,37 @@ export function createApiApp(options: CreateApiAppOptions = {}): express.Express
       `attachment; filename="${path.basename(fileData.filename)}"`,
     );
     res.send(fileData.buffer);
+  });
+
+  // Stateless binary export fallback when serverless instance rotated before download
+  app.post('/api/documents/render', requireAuth, rateLimit(20, 60_000), async (req, res) => {
+    try {
+      const body = req.body as {
+        format?: OutputFormat;
+        document?: DocumentPreview;
+        version?: number;
+      };
+      const format = String(body.format ?? '').toUpperCase() as OutputFormat;
+      if (!VALID_FORMATS.has(format) || !body.document || !body.document.title) {
+        res.status(400).json({ error: 'Data pratinjau dokumen tidak valid untuk diekspor.' });
+        return;
+      }
+      const generated = await generateDocumentBuffer({
+        format,
+        document: body.document,
+        version: Number(body.version) || 1,
+      });
+      res.setHeader('Content-Type', generated.mimeType);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${path.basename(generated.filename)}"`,
+      );
+      res.send(generated.buffer);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Gagal merender file dokumen.',
+      });
+    }
   });
 
   // Clean JSON error handler without leaking internal stack traces

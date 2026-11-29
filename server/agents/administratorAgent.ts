@@ -1,6 +1,11 @@
 import { ThinkingLevel, Type } from '@google/genai';
 import type { CitationStyle, JobType, OutputFormat } from '../../src/types/company.js';
-import { GEMINI_MODEL_FAST, getGeminiClient, withGeminiRetry } from '../services/geminiClient.js';
+import {
+  GEMINI_MODEL_FAST,
+  GEMINI_MODEL_LITE,
+  getGeminiClient,
+  withGeminiModelFallback,
+} from '../services/geminiClient.js';
 
 export interface AdminInput {
   taskId: string;
@@ -52,59 +57,62 @@ ${input.templateText ? input.templateText.slice(0, 4000) : 'Tidak ada template k
 ${input.referenceText ? input.referenceText.slice(0, 3000) : 'Tidak ada referensi tambahan.'}
 `;
 
-  const response = await withGeminiRetry(() =>
-    ai.models.generateContent({
-      model: GEMINI_MODEL_FAST,
-      contents: prompt,
-      config: {
-        systemInstruction:
-          'Anda adalah AZRIL AL, Administrator Agent di perusahaan virtual AZRIEL STARTUP. ' +
-          'Tugas Anda BUKAN menulis isi dokumen akhir, melainkan memahami instruksi pengguna secara tepat, ' +
-          'mendeteksi struktur template jika ada, menentukan daftar bagian wajib, menyusun pertanyaan riset, ' +
-          'dan menentukan 3-5 topik/fokus analisis utama (researchTopics) agar Mansuer dapat menyusun materi komprehensif via Gemini AI. ' +
-          'Gunakan bahasa yang sama dengan deskripsi pengguna.',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            workCategory: { type: Type.STRING },
-            outputFormat: { type: Type.STRING },
-            targetAudience: { type: Type.STRING },
-            language: { type: Type.STRING },
-            toneAndStyle: { type: Type.STRING },
-            requiredSections: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
+  const response = await withGeminiModelFallback(
+    GEMINI_MODEL_LITE,
+    GEMINI_MODEL_FAST,
+    (model, supportsThinking) =>
+      ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'Anda adalah AZRIL AL, Administrator Agent di perusahaan virtual AZRIEL STARTUP. ' +
+            'Tugas Anda BUKAN menulis isi dokumen akhir, melainkan memahami instruksi pengguna secara tepat, ' +
+            'mendeteksi struktur template jika ada, menentukan 4-6 bagian wajib (requiredSections) yang terfokus (kecuali template pengguna meminta jumlah khusus), menyusun 3-4 pertanyaan riset, ' +
+            'dan menentukan 3-4 topik/fokus analisis utama (researchTopics) agar Mansuer dapat menyusun materi komprehensif via Gemini AI secara cepat dan efisien. ' +
+            'Gunakan bahasa yang sama dengan deskripsi pengguna.',
+          ...(supportsThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              workCategory: { type: Type.STRING },
+              outputFormat: { type: Type.STRING },
+              targetAudience: { type: Type.STRING },
+              language: { type: Type.STRING },
+              toneAndStyle: { type: Type.STRING },
+              requiredSections: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              researchQuestions: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              researchTopics: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              templateStructureDetected: { type: Type.STRING },
+              instructionsForMansuer: { type: Type.STRING },
+              formattingRequirements: { type: Type.STRING },
             },
-            researchQuestions: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            researchTopics: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            templateStructureDetected: { type: Type.STRING },
-            instructionsForMansuer: { type: Type.STRING },
-            formattingRequirements: { type: Type.STRING },
+            required: [
+              'workCategory',
+              'outputFormat',
+              'targetAudience',
+              'language',
+              'toneAndStyle',
+              'requiredSections',
+              'researchQuestions',
+              'researchTopics',
+              'templateStructureDetected',
+              'instructionsForMansuer',
+              'formattingRequirements',
+            ],
           },
-          required: [
-            'workCategory',
-            'outputFormat',
-            'targetAudience',
-            'language',
-            'toneAndStyle',
-            'requiredSections',
-            'researchQuestions',
-            'researchTopics',
-            'templateStructureDetected',
-            'instructionsForMansuer',
-            'formattingRequirements',
-          ],
         },
-      },
-    }),
+      }),
   );
 
   const rawText = response.text?.trim();

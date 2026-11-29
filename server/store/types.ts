@@ -11,6 +11,7 @@ import type {
   TaskDetailPayload,
   TaskDocumentRecord,
   TaskRecord,
+  TaskRevisionRecord,
   TaskStatus,
 } from '../../src/types/company.js';
 
@@ -52,6 +53,12 @@ export interface DataStore {
   findUserById(id: string): Promise<StoredUser | null>;
 
   createTask(input: CreateTaskInput): Promise<void>;
+  restoreTaskSnapshot(snapshot: {
+    task: StoredTask;
+    logs: AgentLogRecord[];
+    references: ReferenceRecord[];
+    revisions: TaskRevisionRecord[];
+  }): Promise<void>;
   getTaskById(taskId: string, userId: string): Promise<StoredTask | null>;
   getUserTasks(userId: string): Promise<TaskRecord[]>;
   getUserStats(userId: string): Promise<CompanyStats>;

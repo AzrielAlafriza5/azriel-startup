@@ -36,15 +36,8 @@ declare global {
   }
 }
 
-export function signSessionToken(user: AuthenticatedUser): string {
-  const payload = {
-    sub: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-    exp: Date.now() + TOKEN_TTL_MS,
-  };
-  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+export function signPayload<T>(data: T): string {
+  const encoded = Buffer.from(JSON.stringify(data), 'utf8').toString('base64url');
   const sig = crypto
     .createHmac('sha256', SESSION_SIGNING_KEY)
     .update(encoded)
@@ -52,7 +45,7 @@ export function signSessionToken(user: AuthenticatedUser): string {
   return `${encoded}.${sig}`;
 }
 
-export async function verifySessionToken(token: string): Promise<AuthenticatedUser | null> {
+export function verifySignedPayload<T>(token: string): T | null {
   try {
     const parts = token.split('.');
     if (parts.length !== 2) return null;
@@ -66,14 +59,32 @@ export async function verifySessionToken(token: string): Promise<AuthenticatedUs
     if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
       return null;
     }
-    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
+    return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function signSessionToken(user: AuthenticatedUser): string {
+  return signPayload({
+    sub: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    exp: Date.now() + TOKEN_TTL_MS,
+  });
+}
+
+export async function verifySessionToken(token: string): Promise<AuthenticatedUser | null> {
+  try {
+    const payload = verifySignedPayload<{
       sub: string;
       email: string;
       name: string;
       role: 'guest';
       exp: number;
-    };
-    if (!payload.sub || Date.now() > payload.exp) return null;
+    }>(token);
+    if (!payload || !payload.sub || Date.now() > payload.exp) return null;
 
     // Ensure workspace record exists in current ephemeral instance if it rotated
     const store = await getStore();

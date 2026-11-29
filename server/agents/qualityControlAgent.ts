@@ -1,6 +1,11 @@
 import { ThinkingLevel, Type } from '@google/genai';
 import type { CitationStyle, DocumentPreview, OutputFormat } from '../../src/types/company.js';
-import { GEMINI_MODEL_FAST, getGeminiClient, withGeminiRetry } from '../services/geminiClient.js';
+import {
+  GEMINI_MODEL_FAST,
+  GEMINI_MODEL_LITE,
+  getGeminiClient,
+  withGeminiModelFallback,
+} from '../services/geminiClient.js';
 import type { AdminBriefOutput } from './administratorAgent.js';
 
 export interface QualityControlResult {
@@ -40,17 +45,22 @@ ${JSON.stringify(
   {
     title: params.document.title,
     subtitle: params.document.subtitle,
-    executiveSummary: params.document.executiveSummary,
+    executiveSummary: params.document.executiveSummary.slice(0, 800),
     tableOfContents: params.document.tableOfContents,
     sectionsCount: params.document.sections.length,
-    sectionHeadings: params.document.sections.map((s) => s.heading),
-    sampleSections: params.document.sections.slice(0, 4),
+    sectionDigest: params.document.sections.map((s) => ({
+      heading: s.heading,
+      paragraphsCount: s.paragraphs.length,
+      bulletsCount: s.bulletPoints?.length ?? 0,
+      hasTable: Boolean(s.table && s.table.rows.length > 0),
+      excerpt: s.paragraphs[0]?.slice(0, 200) ?? '',
+    })),
     referencesCount: params.document.references.length,
-    references: params.document.references,
+    references: params.document.references.slice(0, 6),
   },
   null,
   2,
-).slice(0, 18000)}
+).slice(0, 5000)}
 
 ATURAN PENTING QUALITY CONTROL:
 1. Periksa kelengkapan struktur, kualitas bahasa/tata bahasa, konsistensi format, dan kesesuaian dengan brief Azril Al.
@@ -60,48 +70,51 @@ ATURAN PENTING QUALITY CONTROL:
 5. Set 'approved = false' HANYA jika ada kekurangan nyata pada struktur/isi/format dan 'attemptNumber === 1' sehingga Andik dapat merevisi; jika dokumen sudah memenuhi standar atau 'attemptNumber >= 2', set 'approved = true'.
 `;
 
-  const response = await withGeminiRetry(() =>
-    ai.models.generateContent({
-      model: GEMINI_MODEL_FAST,
-      contents: prompt,
-      config: {
-        systemInstruction:
-          'Anda adalah AZRIL MUZ, Quality Control Agent. Anda objektif, teliti, dan jujur mengenai batasan teknis pemeriksaan plagiarisme maupun validasi referensi tanpa database jurnal eksternal.',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            approved: { type: Type.BOOLEAN },
-            scoreLabel: { type: Type.STRING },
-            structureCheck: { type: Type.STRING },
-            grammarCheck: { type: Type.STRING },
-            citationCheck: { type: Type.STRING },
-            similarityNote: { type: Type.STRING },
-            aiIndicationNote: { type: Type.STRING },
-            revisionIssues: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
+  const response = await withGeminiModelFallback(
+    GEMINI_MODEL_LITE,
+    GEMINI_MODEL_FAST,
+    (model, supportsThinking) =>
+      ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'Anda adalah AZRIL MUZ, Quality Control Agent. Anda objektif, teliti, dan jujur mengenai batasan teknis pemeriksaan plagiarisme maupun validasi referensi tanpa database jurnal eksternal.',
+          ...(supportsThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              approved: { type: Type.BOOLEAN },
+              scoreLabel: { type: Type.STRING },
+              structureCheck: { type: Type.STRING },
+              grammarCheck: { type: Type.STRING },
+              citationCheck: { type: Type.STRING },
+              similarityNote: { type: Type.STRING },
+              aiIndicationNote: { type: Type.STRING },
+              revisionIssues: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              reviewerNotes: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
             },
-            reviewerNotes: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
+            required: [
+              'approved',
+              'scoreLabel',
+              'structureCheck',
+              'grammarCheck',
+              'citationCheck',
+              'similarityNote',
+              'aiIndicationNote',
+              'revisionIssues',
+              'reviewerNotes',
+            ],
           },
-          required: [
-            'approved',
-            'scoreLabel',
-            'structureCheck',
-            'grammarCheck',
-            'citationCheck',
-            'similarityNote',
-            'aiIndicationNote',
-            'revisionIssues',
-            'reviewerNotes',
-          ],
         },
-      },
-    }),
+      }),
   );
 
   const rawText = response.text?.trim();

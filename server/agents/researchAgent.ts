@@ -1,6 +1,11 @@
 import { ThinkingLevel, Type } from '@google/genai';
 import type { AdminBriefOutput } from './administratorAgent.js';
-import { GEMINI_MODEL_FAST, getGeminiClient, withGeminiRetry } from '../services/geminiClient.js';
+import {
+  GEMINI_MODEL_FAST,
+  GEMINI_MODEL_LITE,
+  getGeminiClient,
+  withGeminiModelFallback,
+} from '../services/geminiClient.js';
 
 export interface ResearchSectionOutput {
   heading: string;
@@ -62,83 +67,86 @@ ${params.instructions}
 ${params.referenceText ? params.referenceText.slice(0, 4500) : 'Tidak ada file referensi tambahan yang diunggah pengguna.'}
 
 ATURAN KETAT:
-1. Susun materi yang mendalam, terstruktur, lengkap, dan akurat sesuai kebutuhan tugas (jika pengerjaan soal, jawab setiap soal dengan langkah sistematis; jika laporan/makalah/proposal/artikel, tulis analisis ilmiah lengkap; jika analisis data/XLSX, sertakan tabel terstruktur dengan kolom & baris jelas; jika PowerPoint/PPTX, buat 6-8 bagian/slide padat dan jelas).
+1. Susun 4-6 bagian utama (sections) yang padat, mendalam, akurat, dan terstruktur (jika pengerjaan soal, jawab setiap soal dengan langkah sistematis; jika laporan/makalah/proposal/artikel, tulis 2 paragraf padat + poin kunci per bagian; jika analisis data/XLSX, sertakan tabel terstruktur dengan kolom & baris jelas; jika PowerPoint/PPTX, buat 5-6 bagian/slide padat dan jelas).
 2. DILARANG KERAS mengarang DOI, tautan URL palsu, atau nomor halaman jurnal yang tidak ada pada materi referensi pengguna.
-3. Pada 'referenceNotes': jika pengguna mengunggah file referensi, rangkum sumber/konsep dari materi pengguna tersebut sesuai gaya ${params.citationStyle}; jika tidak ada, tuliskan saran kata kunci atau topik literatur yang relevan untuk diverifikasi pengguna secara mandiri (tandai dengan jujur sebagai rekomendasi literatur, bukan DOI terverifikasi).
+3. Pada 'referenceNotes': jika pengguna mengunggah file referensi, rangkum sumber/konsep dari materi pengguna tersebut sesuai gaya ${params.citationStyle}; jika tidak ada, tuliskan 3-4 saran kata kunci atau topik literatur yang relevan untuk diverifikasi pengguna secara mandiri (tandai dengan jujur sebagai rekomendasi literatur, bukan DOI terverifikasi).
 4. Sertakan minimal 1 tabel perbandingan/ringkasan/data pada bagian yang paling relevan (tableHeaders & tableRows; kosongkan array [] jika suatu bagian tidak butuh tabel).
 `;
 
-  const response = await withGeminiRetry(() =>
-    ai.models.generateContent({
-      model: GEMINI_MODEL_FAST,
-      contents: prompt,
-      config: {
-        systemInstruction:
-          'Anda adalah MANSUER, Research & Processing Agent di AZRIEL STARTUP. ' +
-          'Anda peneliti profesional yang teliti, analitis, objektif, dan berpegang teguh pada integritas ilmiah. ' +
-          'Anda menyusun analisis murni berbasis Gemini AI dan dokumen pengguna tanpa memalsukan DOI atau URL.',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            documentTitle: { type: Type.STRING },
-            subtitle: { type: Type.STRING },
-            executiveSummary: { type: Type.STRING },
-            sections: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  heading: { type: Type.STRING },
-                  subheadings: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        title: { type: Type.STRING },
-                        paragraphs: { type: Type.ARRAY, items: { type: Type.STRING } },
-                        bulletPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
+  const response = await withGeminiModelFallback(
+    GEMINI_MODEL_FAST,
+    GEMINI_MODEL_LITE,
+    (model, supportsThinking) =>
+      ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'Anda adalah MANSUER, Research & Processing Agent di AZRIEL STARTUP. ' +
+            'Anda peneliti profesional yang teliti, analitis, objektif, dan berpegang teguh pada integritas ilmiah. ' +
+            'Anda menyusun analisis murni berbasis Gemini AI dan dokumen pengguna tanpa memalsukan DOI atau URL.',
+          ...(supportsThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              documentTitle: { type: Type.STRING },
+              subtitle: { type: Type.STRING },
+              executiveSummary: { type: Type.STRING },
+              sections: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    heading: { type: Type.STRING },
+                    subheadings: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          title: { type: Type.STRING },
+                          paragraphs: { type: Type.ARRAY, items: { type: Type.STRING } },
+                          bulletPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
+                        },
+                        required: ['title', 'paragraphs', 'bulletPoints'],
                       },
-                      required: ['title', 'paragraphs', 'bulletPoints'],
                     },
+                    paragraphs: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    bulletPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    tableHeaders: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    tableRows: {
+                      type: Type.ARRAY,
+                      items: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    },
+                    callout: { type: Type.STRING },
                   },
-                  paragraphs: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  bulletPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  tableHeaders: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  tableRows: {
-                    type: Type.ARRAY,
-                    items: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  },
-                  callout: { type: Type.STRING },
+                  required: [
+                    'heading',
+                    'subheadings',
+                    'paragraphs',
+                    'bulletPoints',
+                    'tableHeaders',
+                    'tableRows',
+                    'callout',
+                  ],
                 },
-                required: [
-                  'heading',
-                  'subheadings',
-                  'paragraphs',
-                  'bulletPoints',
-                  'tableHeaders',
-                  'tableRows',
-                  'callout',
-                ],
               },
+              keyFindings: { type: Type.ARRAY, items: { type: Type.STRING } },
+              referenceNotes: { type: Type.ARRAY, items: { type: Type.STRING } },
+              methodologyNotes: { type: Type.ARRAY, items: { type: Type.STRING } },
             },
-            keyFindings: { type: Type.ARRAY, items: { type: Type.STRING } },
-            referenceNotes: { type: Type.ARRAY, items: { type: Type.STRING } },
-            methodologyNotes: { type: Type.ARRAY, items: { type: Type.STRING } },
+            required: [
+              'documentTitle',
+              'subtitle',
+              'executiveSummary',
+              'sections',
+              'keyFindings',
+              'referenceNotes',
+              'methodologyNotes',
+            ],
           },
-          required: [
-            'documentTitle',
-            'subtitle',
-            'executiveSummary',
-            'sections',
-            'keyFindings',
-            'referenceNotes',
-            'methodologyNotes',
-          ],
         },
-      },
-    }),
+      }),
   );
 
   const rawText = response.text?.trim();

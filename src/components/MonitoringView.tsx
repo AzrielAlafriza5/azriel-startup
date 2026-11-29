@@ -235,29 +235,43 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               {/* Workflow Stepper */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {WORKFLOW_STAGES.map((st, idx) => {
-                  const isCurrent = selectedDetail.task.current_agent === st.id;
                   const stageOrder = ['azril_al', 'mansuer', 'andik', 'azril_muz'];
-                  const currentIdx = selectedDetail.task.current_agent
-                    ? stageOrder.indexOf(selectedDetail.task.current_agent)
-                    : -1;
+                  const isFailedTask = selectedDetail.task.status === 'failed';
+                  const lastAgentLog = [...selectedDetail.logs]
+                    .reverse()
+                    .find((l) => l.agent_id !== 'system');
+                  const failedAgentId = isFailedTask
+                    ? selectedDetail.task.current_agent || lastAgentLog?.agent_id || 'azril_al'
+                    : null;
+
+                  const activeAgentId = isFailedTask
+                    ? failedAgentId
+                    : selectedDetail.task.current_agent;
+                  const currentIdx = activeAgentId ? stageOrder.indexOf(activeAgentId) : -1;
+
+                  const isCurrent = !isFailedTask && selectedDetail.task.current_agent === st.id;
+                  const isFailedStage = isFailedTask && failedAgentId === st.id;
                   const isDone =
-                    selectedDetail.task.status === 'completed' ||
-                    (currentIdx > idx && selectedDetail.task.status !== 'failed');
+                    selectedDetail.task.status === 'completed' || currentIdx > idx;
 
                   return (
                     <div
                       key={st.id}
                       className={`rounded-lg border p-3 ${
-                        isCurrent
-                          ? 'border-[#22D3EE] bg-[#182231]'
-                          : isDone
-                            ? 'border-[#A3E635]/40 bg-[#182231]/60'
-                            : 'border-white/10 bg-[#090D14]/50'
+                        isFailedStage
+                          ? 'border-red-500/50 bg-red-950/25'
+                          : isCurrent
+                            ? 'border-[#22D3EE] bg-[#182231]'
+                            : isDone
+                              ? 'border-[#A3E635]/40 bg-[#182231]/60'
+                              : 'border-white/10 bg-[#090D14]/50'
                       }`}
                     >
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-semibold text-[#F8FAFC]">{st.label}</span>
-                        {isDone ? (
+                        {isFailedStage ? (
+                          <XCircle className="w-3.5 h-3.5 text-red-400" />
+                        ) : isDone ? (
                           <CheckCircle2 className="w-3.5 h-3.5 text-[#A3E635]" />
                         ) : isCurrent ? (
                           <Clock className="w-3.5 h-3.5 text-[#22D3EE]" />

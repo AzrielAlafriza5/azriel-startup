@@ -159,6 +159,29 @@ export class ServerlessTmpStore implements DataStore {
     this.persistBestEffort(state);
   }
 
+  async restoreTaskSnapshot(snapshot: {
+    task: StoredTask;
+    logs: AgentLogRecord[];
+    references: ReferenceRecord[];
+    revisions: TaskRevisionRecord[];
+  }): Promise<void> {
+    const state = this.loadState();
+    if (state.tasks.some((t) => t.id === snapshot.task.id)) {
+      return;
+    }
+    state.tasks.unshift(snapshot.task);
+    for (const log of snapshot.logs) {
+      state.logs.push({ ...log, id: state.logSeq++ });
+    }
+    for (const ref of snapshot.references) {
+      state.references.push(ref);
+    }
+    for (const rev of snapshot.revisions) {
+      state.revisions.push({ ...rev, id: state.revSeq++ });
+    }
+    this.persistBestEffort(state);
+  }
+
   async getTaskById(taskId: string, userId: string): Promise<StoredTask | null> {
     return (
       this.loadState().tasks.find((t) => t.id === taskId && t.user_id === userId) ?? null

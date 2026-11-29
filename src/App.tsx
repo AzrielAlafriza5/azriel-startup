@@ -80,7 +80,16 @@ export default function App() {
       const targetId = selectedTaskIdRef.current || tasksRes.tasks[0]?.id;
       if (targetId) {
         const detail = await fetchTaskDetail(targetId).catch(() => null);
-        if (detail) setSelectedDetail(detail);
+        if (detail) {
+          setSelectedDetail(detail);
+        } else {
+          const matched = tasksRes.tasks.find((t) => t.id === targetId);
+          if (matched) {
+            setSelectedDetail((prev) =>
+              prev && prev.task.id === targetId ? { ...prev, task: matched } : prev,
+            );
+          }
+        }
       } else {
         setSelectedDetail(null);
       }
@@ -162,14 +171,55 @@ export default function App() {
   }, [session, executionMode, refreshAll]);
 
   const driveSteppedPipeline = useCallback(
-    async (taskId: string) => {
+    async (taskId: string, initialStateToken?: string) => {
       const runToken = ++steppedRunIdRef.current;
+      let currentStateToken = initialStateToken;
+
+      const applyFailureFallback = (errMsg: string) => {
+        setTasks((prev) =>
+          prev.map((t) =>
+            t.id === taskId
+              ? { ...t, status: 'failed', current_agent: null, progress: 0, error_message: errMsg }
+              : t,
+          ),
+        );
+        setSelectedDetail((prev) => {
+          if (!prev || prev.task.id !== taskId) return prev;
+          return {
+            ...prev,
+            task: {
+              ...prev.task,
+              status: 'failed',
+              current_agent: null,
+              progress: 0,
+              error_message: errMsg,
+            },
+            logs: [
+              ...prev.logs,
+              {
+                id: Date.now(),
+                task_id: taskId,
+                agent_id: 'system',
+                agent_name: 'SYSTEM',
+                stage: 'failed',
+                message: `Pekerjaan gagal: ${errMsg}`,
+                level: 'error',
+                created_at: new Date().toISOString(),
+              },
+            ],
+          };
+        });
+      };
+
       for (let guard = 0; guard < 8; guard++) {
         if (steppedRunIdRef.current !== runToken) return;
         try {
-          const stepRes = await stepTaskPipeline(taskId);
+          const stepRes = await stepTaskPipeline(taskId, currentStateToken);
           if (steppedRunIdRef.current !== runToken) return;
 
+          if (stepRes.stateToken) {
+            currentStateToken = stepRes.stateToken;
+          }
           if (stepRes.agents && stepRes.agents.length > 0) {
             setAgents(stepRes.agents);
           }
@@ -178,20 +228,26 @@ export default function App() {
             setTasks((prev) =>
               prev.map((t) => (t.id === stepRes.detail!.task.id ? stepRes.detail!.task : t)),
             );
+          } else if (stepRes.error) {
+            applyFailureFallback(stepRes.error);
           }
+
           void fetchTasks()
             .then((r) => {
               if (steppedRunIdRef.current === runToken) {
-                setTasks(r.tasks);
-                setStats(r.stats);
+                setTasks((prev) => (r.tasks.length > 0 ? r.tasks : prev));
+                if (r.tasks.length > 0) setStats(r.stats);
               }
             })
             .catch(() => {});
 
-          if (stepRes.done) break;
-          await new Promise((resolve) => setTimeout(resolve, 1200));
+          if (stepRes.done || stepRes.error) break;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
         } catch (err) {
           console.error('Stepped pipeline error:', err);
+          applyFailureFallback(
+            err instanceof Error ? err.message : 'Koneksi ke server terputus saat memproses tahap agen.',
+          );
           void refreshAll();
           break;
         }
@@ -224,7 +280,9 @@ export default function App() {
     }
   };
 
-  const handleTaskCreated = (detail: TaskDetailPayload & { executionMode?: 'queue' | 'stepped' }) => {
+  const handleTaskCreated = (
+    detail: TaskDetailPayload & { executionMode?: 'queue' | 'stepped'; stateToken?: string },
+  ) => {
     const mode = detail.executionMode ?? executionMode;
     if (detail.executionMode) setExecutionMode(detail.executionMode);
     if (!hasHydratedTasksRef.current || knownTaskStatusesRef.current === null) {
@@ -237,7 +295,7 @@ export default function App() {
     setActivePage('office');
 
     if (mode === 'stepped') {
-      void driveSteppedPipeline(detail.task.id);
+      void driveSteppedPipeline(detail.task.id, detail.stateToken);
     }
   };
 

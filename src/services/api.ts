@@ -2,6 +2,7 @@ import type {
   AgentProfile,
   CitationStyle,
   CompanyStats,
+  DocumentPreview,
   JobType,
   OutputFormat,
   TaskDetailPayload,
@@ -78,7 +79,7 @@ export async function submitNewTask(payload: {
   citationStyle: CitationStyle;
   templateFile?: File | null;
   referenceFile?: File | null;
-}): Promise<TaskDetailPayload & { executionMode?: 'queue' | 'stepped' }> {
+}): Promise<TaskDetailPayload & { executionMode?: 'queue' | 'stepped'; stateToken?: string }> {
   const form = new FormData();
   form.append('title', payload.title);
   form.append('jobType', payload.jobType);
@@ -89,35 +90,86 @@ export async function submitNewTask(payload: {
   if (payload.templateFile) form.append('templateFile', payload.templateFile);
   if (payload.referenceFile) form.append('referenceFile', payload.referenceFile);
 
-  return requestJson<TaskDetailPayload & { executionMode?: 'queue' | 'stepped' }>('/api/tasks', {
+  return requestJson<
+    TaskDetailPayload & { executionMode?: 'queue' | 'stepped'; stateToken?: string }
+  >('/api/tasks', {
     method: 'POST',
     body: form,
   });
 }
 
-export async function stepTaskPipeline(taskId: string): Promise<{
+export async function stepTaskPipeline(
+  taskId: string,
+  stateToken?: string,
+): Promise<{
   done: boolean;
   detail: TaskDetailPayload | null;
   agents: AgentProfile[];
+  stateToken?: string;
   error?: string;
 }> {
-  return requestJson(`/api/tasks/${encodeURIComponent(taskId)}/step`, {
+  const headers = new Headers({ 'Content-Type': 'application/json' });
+  if (authToken) {
+    headers.set('Authorization', `Bearer ${authToken}`);
+  }
+  const res = await fetch(`${API_BASE}/api/tasks/${encodeURIComponent(taskId)}/step`, {
     method: 'POST',
+    headers,
+    body: JSON.stringify(stateToken ? { stateToken } : {}),
   });
+  const data = (await res.json().catch(() => ({}))) as {
+    done?: boolean;
+    detail?: TaskDetailPayload | null;
+    agents?: AgentProfile[];
+    stateToken?: string;
+    error?: string;
+  };
+  if (!res.ok) {
+    return {
+      done: true,
+      detail: data.detail ?? null,
+      agents: data.agents ?? [],
+      stateToken: data.stateToken,
+      error: data.error || `Tahap agen terhenti (HTTP ${res.status}).`,
+    };
+  }
+  return {
+    done: Boolean(data.done),
+    detail: data.detail ?? null,
+    agents: data.agents ?? [],
+    stateToken: data.stateToken,
+    error: data.error,
+  };
 }
 
 export async function downloadTaskDocument(
   taskId: string,
   docId: string,
   filename: string,
+  fallbackPreview?: {
+    format: OutputFormat;
+    document: DocumentPreview;
+    version: number;
+  },
 ): Promise<void> {
   const headers = new Headers();
   if (authToken) headers.set('Authorization', `Bearer ${authToken}`);
 
-  const res = await fetch(
+  let res = await fetch(
     `${API_BASE}/api/tasks/${encodeURIComponent(taskId)}/download/${encodeURIComponent(docId)}`,
     { headers },
   );
+
+  if (!res.ok && res.status === 404 && fallbackPreview) {
+    const renderHeaders = new Headers({ 'Content-Type': 'application/json' });
+    if (authToken) renderHeaders.set('Authorization', `Bearer ${authToken}`);
+    res = await fetch(`${API_BASE}/api/documents/render`, {
+      method: 'POST',
+      headers: renderHeaders,
+      body: JSON.stringify(fallbackPreview),
+    });
+  }
+
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(err.error || 'Gagal mengunduh dokumen.');
